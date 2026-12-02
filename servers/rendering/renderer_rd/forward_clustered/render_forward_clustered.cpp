@@ -360,8 +360,6 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			continue;
 		}
 
-		push_constant.base_index = i + p_params->element_offset;
-
 		RID material_uniform_set;
 		void *mesh_surface;
 
@@ -566,8 +564,10 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				prev_index_array_rd = index_array_rd;
 			}
 
+			bool push_constant_dirty = false;
 			if (!pipeline_rd.is_null()) {
 				RD::get_singleton()->draw_list_bind_render_pipeline(draw_list, pipeline_rd);
+				push_constant_dirty = !RD::get_singleton()->draw_list_is_push_constant_valid(draw_list);
 			}
 
 			if (xforms_uniform_set.is_valid() && prev_xforms_uniform_set != xforms_uniform_set) {
@@ -584,6 +584,20 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				prev_material_uniform_set = material_uniform_set;
 			}
 
+			SceneState::PushConstant prev_push_constant = push_constant;
+
+			// We do not embed the instance index to the draw call if the shader uses functionality that requires it to be relative to zero.
+			bool use_first_instance = scene_shader.instance_index_based_on_first_instance && !emulate_point_size && !shader->uses_instance_id && !(surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH);
+
+			uint32_t first_instance = i + p_params->element_offset;
+			if (use_first_instance) {
+				push_constant.base_index = 0;
+			} else {
+				push_constant_dirty = true;
+				push_constant.base_index = first_instance;
+				first_instance = 0;
+			}
+
 			if (surf->owner->base_flags & INSTANCE_DATA_FLAG_PARTICLES) {
 				particles_storage->particles_get_instance_buffer_motion_vectors_offsets(surf->owner->data->base, push_constant.multimesh_motion_vectors_current_offset, push_constant.multimesh_motion_vectors_previous_offset);
 			} else if (surf->owner->base_flags & INSTANCE_DATA_FLAG_MULTIMESH) {
@@ -593,17 +607,21 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				push_constant.multimesh_motion_vectors_previous_offset = 0;
 			}
 
-			size_t push_constant_size = 0;
 			if (pipeline_key.ubershader) {
-				push_constant_size = sizeof(SceneState::PushConstant);
 				push_constant.ubershader.specialization = pipeline_specialization;
 				push_constant.ubershader.constants = {};
 				push_constant.ubershader.constants.cull_mode = cull_mode;
-			} else {
-				push_constant_size = sizeof(SceneState::PushConstant) - sizeof(SceneState::PushConstantUbershader);
-			}
 
-			RD::get_singleton()->draw_list_set_push_constant(draw_list, &push_constant, push_constant_size);
+				constexpr uint32_t push_constant_size = sizeof(SceneState::PushConstant);
+				if (push_constant_dirty || (memcmp(&push_constant, &prev_push_constant, push_constant_size) != 0)) {
+					RD::get_singleton()->draw_list_set_push_constant(draw_list, &push_constant, push_constant_size);
+				}
+			} else {
+				constexpr uint32_t push_constant_size = sizeof(SceneState::PushConstant) - sizeof(SceneState::PushConstantUbershader);
+				if (push_constant_dirty || (memcmp(&push_constant, &prev_push_constant, push_constant_size) != 0)) {
+					RD::get_singleton()->draw_list_set_push_constant(draw_list, &push_constant, push_constant_size);
+				}
+			}
 
 			uint32_t instance_count = surf->owner->instance_count > 1 ? surf->owner->instance_count : element_info.repeat;
 			if (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_PARTICLE_TRAILS) {
@@ -620,7 +638,7 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 			} else if (indirect) {
 				RD::get_singleton()->draw_list_draw_indirect(draw_list, index_array_rd.is_valid(), mesh_storage->_multimesh_get_command_buffer_rd_rid(surf->owner->data->base), surf->surface_index * sizeof(uint32_t) * mesh_storage->INDIRECT_MULTIMESH_COMMAND_STRIDE, 1, 0);
 			} else {
-				RD::get_singleton()->draw_list_draw(draw_list, index_array_rd.is_valid(), instance_count);
+				RD::get_singleton()->draw_list_draw(draw_list, index_array_rd.is_valid(), instance_count, 0, first_instance);
 			}
 		}
 

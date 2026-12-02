@@ -334,14 +334,16 @@ private:
 			SceneShaderForwardClustered::ShaderSpecialization specialization;
 			SceneShaderForwardClustered::UbershaderConstants constants;
 		};
+		static_assert(sizeof(PushConstantUbershader) == 16);
 
-		struct PushConstant {
+		struct alignas(16) PushConstant {
 			uint32_t base_index; //
 			uint32_t uv_offset; //packed
 			uint32_t multimesh_motion_vectors_current_offset;
 			uint32_t multimesh_motion_vectors_previous_offset;
 			PushConstantUbershader ubershader;
 		};
+		static_assert(sizeof(PushConstant) == 32);
 
 		struct InstanceData {
 			float transform[12];
