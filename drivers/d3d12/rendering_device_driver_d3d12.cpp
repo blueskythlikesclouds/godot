@@ -6112,6 +6112,8 @@ uint64_t RenderingDeviceDriverD3D12::api_trait_get(ApiTrait p_trait) {
 			return !barrier_capabilities.enhanced_barriers_supported;
 		case API_TRAIT_TEXTURE_OUTPUTS_REQUIRE_CLEARS:
 			return true;
+		case API_TRAIT_INSTANCE_INDEX_BASED_ON_FIRST_INSTANCE:
+			return false;
 		default:
 			return RenderingDeviceDriver::api_trait_get(p_trait);
 	}

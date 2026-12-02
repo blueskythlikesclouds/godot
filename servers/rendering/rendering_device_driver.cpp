@@ -59,6 +59,8 @@ uint64_t RenderingDeviceDriver::api_trait_get(ApiTrait p_trait) {
 			return true;
 		case API_TRAIT_TEXTURE_OUTPUTS_REQUIRE_CLEARS:
 			return false;
+		case API_TRAIT_INSTANCE_INDEX_BASED_ON_FIRST_INSTANCE:
+			return true;
 		default:
 			ERR_FAIL_V(0);
 	}
